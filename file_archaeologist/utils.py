@@ -212,24 +212,3 @@ def resolve_long_paths_recursive(path: PathString, prefix: str = "\\\\?\\",
     if full.startswith("\\\\"):
         return prefix + "UNC\\" + full[2:]
     return prefix + full
-
-
-
-
-
-
-
-
-
-'''
-Пример результата для папки docs (в ней три файла, подпапок нет): 2 ФУУУУУУУУУУНКЦИЯ
-{
-    "name": "docs",
-    "path": "C:\\test_data\\docs",
-    "depth": 0,
-    "attributes": {"hidden": 0, "system": 0, "readonly": 0},
-    "types": {".docx": {"count": 1, "size": 20480},
-              ".txt": {"count": 2, "size": 1324}},
-    "children": []
-}
-'''

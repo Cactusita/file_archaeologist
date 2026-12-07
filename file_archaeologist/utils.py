@@ -11,8 +11,8 @@ MAX_PATH = 260
 
 FILE_ATTRIBUTE_HIDDEN = 0x02
 FILE_ATTRIBUTE_SYSTEM = 0x04
-MAX_RECURSION_DEPTH = 64        # предел глубины рекурсии: защита стека
-FILE_ATTRIBUTE_READONLY = 0x01  # атрибут "только для чтения"
+MAX_RECURSION_DEPTH = 64
+FILE_ATTRIBUTE_READONLY = 0x01
 
 
 def is_windows_os() -> bool:
@@ -115,7 +115,7 @@ def is_hidden_windows_file(path: PathString) -> bool:
 def _is_link_or_junction(path: str) -> bool:
     """Checks whether a folder is a link (a symbolic link or a junction)."""
     try:
-        return os.path.islink(path) or os.path.isjunction(path) # проверка на symlink или junction
+        return os.path.islink(path) or os.path.isjunction(path)
     except OSError: # если ошибка
         return False
 

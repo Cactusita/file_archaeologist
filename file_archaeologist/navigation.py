@@ -2,10 +2,11 @@ import os
 import string
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
-
+from typing import Any, Dict, List, Tuple, Generator
 import utils
-
+import fnmatch
+from utils import PathString
+MAX_RECURSION_DEPTH = 50
 
 def get_current_drive() -> str:
     """The current drive, for example 'C:'."""
@@ -130,4 +131,129 @@ def get_windows_special_folders() -> Dict[str, str]:
     for name, path in folders.items():
         if os.path.isdir(path):
             result[name] = path
+    return result
+
+
+#------------------------ 2 STEP --------------------------
+
+
+def _is_link_or_junction(path: str) -> bool:
+    """Checks whether a folder is a link (a symlink or a junction)."""
+    try:
+        return os.path.islink(path) or os.path.isjunction(path)
+    except OSError:
+        return False
+
+
+SKIP_DIRS = ("windows", "program files", "program files (x86)",
+             "$recycle.bin", "system volume information")
+
+
+def build_windows_tree_recursive(path: PathString, depth: int = 0,
+                                 max_depth: int = 5) -> Dict[str, Any]:
+    """Constructs a directory tree: name, type, and a list of nested elements."""
+    path_str = str(path)
+    name = os.path.basename(path_str)
+    if name == "":
+        name = path_str
+    node: Dict[str, Any] = {"name": name, "type": "directory",
+                            "children": []}
+
+    if depth >= max_depth:
+        return node
+
+    ok, items = list_directory(path_str)
+    if not ok:
+        return node
+
+    for item in items:
+        full_path = os.path.join(path_str, item["name"])
+        skip = (item["system"] or item["name"].lower() in SKIP_DIRS
+                or _is_link_or_junction(full_path))
+        if item["type"] == "file":
+            node["children"].append({"name": item["name"], "type": "file"})
+        elif skip:
+            node["children"].append({"name": item["name"],
+                                     "type": "directory", "children": []})
+        else:
+            node["children"].append(build_windows_tree_recursive(
+                full_path, depth + 1, max_depth))
+    return node
+
+
+def print_windows_tree(node: Dict[str, Any], indent: int = 0) -> None:
+    """Visualization: recursive printing of a tree with indentation."""
+    if node["type"] == "directory":
+        suffix = "\\"
+    else:
+        suffix = ""
+    print("  " * indent + node["name"] + suffix)
+    for child in node.get("children", []):
+        print_windows_tree(child, indent + 1)
+
+
+def recursive_path_explorer(start_path: str, history: List[str] = None
+                            ) -> Generator[Tuple[str, List[str]], None, None]: # генератор выдаёт пары «строка и список строк». Два None значат, что в него ничего не отправляют и ничего не возвращают в конце.
+    """Recursive folder traversal with a history of the path from the start to the current folder."""
+    if history is None:
+        history = []
+    if start_path in history:
+        return
+    if len(history) > MAX_RECURSION_DEPTH:
+        return
+
+    ok, items = list_directory(start_path)
+    if not ok:
+        return
+
+    history.append(start_path)
+    yield start_path, list(history)
+
+    for item in items:
+        if item["type"] == "directory":
+            full_path = os.path.join(start_path, item["name"])
+            if not _is_link_or_junction(full_path):
+                yield from recursive_path_explorer(full_path, history)
+
+    history.pop()
+
+
+def go_back(history: List[str]) -> str:
+    """Step back: returns the previous path from the history."""
+    if len(history) >= 2:
+        return history[-2]
+    if len(history) == 1:
+        return history[0]
+    return ""
+
+
+def _get_item_type(path: str, is_dir: bool) -> str:
+    """Item type: SYS, HIDDEN, DIR or FILE."""
+    attrs = utils.get_file_attributes(path)
+    if attrs & utils.FILE_ATTRIBUTE_SYSTEM:
+        return "SYS"
+    if attrs & utils.FILE_ATTRIBUTE_HIDDEN:
+        return "HIDDEN"
+    if is_dir:
+        return "DIR"
+    return "FILE"
+
+
+def analyze_windows_structure_recursive(path: str, pattern: str = "*",
+                                        level: int = 0
+                                        ) -> List[Tuple[int, str, str]]:
+    """Recursive analysis of directory structure with pattern-based filtering."""
+    result: List[Tuple[int, str, str]] = []
+    if level > MAX_RECURSION_DEPTH:
+        return result
+
+    is_dir = os.path.isdir(path)
+    name = os.path.basename(path) or path
+    if is_dir or fnmatch.fnmatch(name.lower(), pattern.lower()):
+        result.append((level, _get_item_type(path, is_dir), path))
+
+    if is_dir and not _is_link_or_junction(path):
+        for child in sorted(utils.safe_windows_listdir(path)):
+            result += analyze_windows_structure_recursive(
+                os.path.join(path, child), pattern, level + 1)
     return result

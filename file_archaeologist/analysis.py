@@ -175,8 +175,8 @@ def _collect_growth(path: str, days_back: int, now: float,
         return days
     for item in items:
         full = os.path.join(path, item["name"])
-        if _is_dir(item):
-            if _is_link(full):
+        if os.path.isdir(item):
+            if os.path.islink(full):
                 continue
             sub = _collect_growth(full, days_back, now, data, depth + 1)
             for i in range(len(days)):
